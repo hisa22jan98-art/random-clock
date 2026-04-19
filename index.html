@@ -1,0 +1,442 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ランダム時計</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #0a0a0a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      font-family: 'Courier New', Courier, monospace;
+      color: #fff;
+      user-select: none;
+    }
+
+    /* ── タブ ── */
+    .tabs {
+      display: flex;
+      gap: 0;
+      margin-bottom: 52px;
+    }
+    .tab-btn {
+      padding: 12px 36px;
+      font-size: 12px;
+      font-family: 'Courier New', Courier, monospace;
+      letter-spacing: 4px;
+      text-transform: uppercase;
+      border: 1px solid #333;
+      background: transparent;
+      color: #555;
+      cursor: pointer;
+      transition: all 0.2s;
+      outline: none;
+    }
+    .tab-btn:first-child { border-radius: 4px 0 0 4px; }
+    .tab-btn:last-child  { border-radius: 0 4px 4px 0; border-left: none; }
+    .tab-btn:not(:first-child):not(:last-child) { border-left: none; }
+    .tab-btn.active {
+      background: #1a1a1a;
+      color: #fff;
+      border-color: #555;
+    }
+    .tab-btn:hover:not(.active) { color: #aaa; border-color: #555; }
+
+    /* ── パネル ── */
+    .panel { display: none; flex-direction: column; align-items: center; gap: 44px; }
+    .panel.active { display: flex; }
+
+    /* ── 時計 共通 ── */
+    .clock {
+      font-size: 120px;
+      font-weight: 700;
+      letter-spacing: 12px;
+      color: #ffffff;
+      text-shadow: 0 0 10px #fff, 0 0 30px #fff8, 0 0 60px #fff4;
+      transition: color 0.15s, text-shadow 0.15s;
+      text-align: center;
+    }
+    .clock.stopped {
+      color: #ffe066;
+      text-shadow: 0 0 10px #ffe066, 0 0 30px #ffe0668, 0 0 60px #ffe0664;
+    }
+    .clock.idle { color: #ffffff28; text-shadow: none; }
+
+    .sep { animation: blink 0.5s step-end infinite; }
+    .sep.stopped { animation: none; }
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* ── ステータス ── */
+    .status {
+      font-size: 13px;
+      letter-spacing: 4px;
+      color: #444;
+      height: 20px;
+      text-transform: uppercase;
+      transition: color 0.3s;
+    }
+    .status.running { color: #ffffffaa; }
+    .status.stopped { color: #ffe066aa; }
+
+    /* ── ボタン ── */
+    .btn {
+      padding: 18px 64px;
+      font-size: 16px;
+      font-family: 'Courier New', Courier, monospace;
+      letter-spacing: 6px;
+      text-transform: uppercase;
+      border: 2px solid #444;
+      background: transparent;
+      color: #aaa;
+      cursor: pointer;
+      border-radius: 4px;
+      transition: all 0.2s;
+      outline: none;
+    }
+    .btn:hover { border-color: #fff; color: #fff; box-shadow: 0 0 20px #fff4; }
+    .btn.running { border-color: #ffe066; color: #ffe066; box-shadow: 0 0 20px #ffe0664; }
+    .btn.running:hover { box-shadow: 0 0 30px #ffe0666; }
+
+    /* ── 答え ── */
+    .answer {
+      font-size: 36px;
+      color: #7ef0ff;
+      text-shadow: 0 0 16px #7ef0ff8;
+      letter-spacing: 3px;
+      min-height: 52px;
+      text-align: center;
+      transition: opacity 0.3s;
+      opacity: 0;
+    }
+    .answer.visible { opacity: 1; }
+
+    .show-answer-btn {
+      padding: 10px 36px;
+      font-size: 13px;
+      font-family: 'Courier New', Courier, monospace;
+      letter-spacing: 4px;
+      border: 1px solid #444;
+      background: transparent;
+      color: #666;
+      cursor: pointer;
+      border-radius: 4px;
+      transition: all 0.2s;
+      outline: none;
+      display: none;
+    }
+    .show-answer-btn.visible { display: inline-block; }
+    .show-answer-btn:hover { border-color: #7ef0ff; color: #7ef0ff; box-shadow: 0 0 16px #7ef0ff4; }
+
+    .hint { font-size: 11px; letter-spacing: 3px; color: #2a2a2a; }
+
+    /* ── 〜から〜まで 専用 ── */
+    .dual-clock-row {
+      display: flex;
+      align-items: center;
+      gap: 0;
+    }
+    .dual-clock-row .clock {
+      min-width: 320px;
+      font-size: 96px;
+    }
+    .range-label {
+      font-size: 28px;
+      letter-spacing: 4px;
+      color: #555;
+      padding: 0 20px;
+      white-space: nowrap;
+      transition: color 0.3s;
+    }
+    .range-label.active-label { color: #aaa; }
+  </style>
+</head>
+<body>
+
+  <!-- タブ切り替え -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('single')">1つの時間</button>
+    <button class="tab-btn"        onclick="switchTab('range')">〜から〜まで</button>
+    <button class="tab-btn"        onclick="switchTab('five')">5分単位</button>
+  </div>
+
+  <!-- ══ モード①：1つの時間 ══ -->
+  <div class="panel active" id="panel-single">
+
+    <div class="clock idle" id="s-clock">
+      <span id="s-hh">00</span><span class="sep" id="s-sep">:</span><span id="s-mm">00</span>
+    </div>
+
+    <div class="status" id="s-status">PRESS START</div>
+    <button class="btn" id="s-btn" onclick="sToggle()">START</button>
+    <button class="show-answer-btn" id="s-ans-btn" onclick="sToggleAnswer()">答えを見る</button>
+    <div class="answer" id="s-answer"></div>
+    <div class="hint">ENTER KEY ALSO WORKS</div>
+  </div>
+
+  <!-- ══ モード②：〜から〜まで ══ -->
+  <div class="panel" id="panel-range">
+
+    <div class="dual-clock-row">
+      <div class="clock idle" id="r-clock-a">
+        <span id="r-hha">00</span><span class="sep" id="r-sepa">:</span><span id="r-mma">00</span>
+      </div>
+      <div class="range-label" id="r-label">から</div>
+      <div class="clock idle" id="r-clock-b">
+        <span id="r-hhb">00</span><span class="sep" id="r-sepb">:</span><span id="r-mmb">00</span>
+      </div>
+      <div class="range-label" id="r-label2">まで</div>
+    </div>
+
+    <div class="status" id="r-status">PRESS START</div>
+    <button class="btn" id="r-btn" onclick="rToggle()">START</button>
+    <button class="show-answer-btn" id="r-ans-btn" onclick="rToggleAnswer()">答えを見る</button>
+    <div class="answer" id="r-answer"></div>
+    <div class="hint">ENTER KEY ALSO WORKS</div>
+  </div>
+
+  <!-- ══ モード③：5分単位 ══ -->
+  <div class="panel" id="panel-five">
+
+    <div class="clock idle" id="f-clock">
+      <span id="f-hh">00</span><span class="sep" id="f-sep">:</span><span id="f-mm">00</span>
+    </div>
+
+    <div class="status" id="f-status">PRESS START</div>
+    <button class="btn" id="f-btn" onclick="fToggle()">START</button>
+    <button class="show-answer-btn" id="f-ans-btn" onclick="fToggleAnswer()">答えを見る</button>
+    <div class="answer" id="f-answer"></div>
+    <div class="hint">ENTER KEY ALSO WORKS</div>
+  </div>
+
+  <script>
+    // ══ 共通データ ══════════════════════════════════════════
+    const hourKana = {
+      0:'じゅうにじ', 1:'いちじ',     2:'にじ',       3:'さんじ',
+      4:'よじ',       5:'ごじ',       6:'ろくじ',     7:'しちじ',
+      8:'はちじ',     9:'くじ',      10:'じゅうじ',  11:'じゅういちじ',
+      12:'じゅうにじ'
+    };
+    const minKana = {
+      1:'いっぷん',    2:'にふん',       3:'さんぷん',     4:'よんぷん',
+      5:'ごふん',      6:'ろっぷん',     7:'ななふん',     8:'はっぷん',
+      9:'きゅうふん', 10:'じゅっぷん',  11:'じゅういっぷん', 12:'じゅうにふん',
+     13:'じゅうさんぷん', 14:'じゅうよんぷん', 15:'じゅうごふん',
+     16:'じゅうろっぷん', 17:'じゅうななふん', 18:'じゅうはっぷん',
+     19:'じゅうきゅうふん', 20:'にじゅっぷん', 21:'にじゅういっぷん',
+     22:'にじゅうにふん',  23:'にじゅうさんぷん', 24:'にじゅうよんぷん',
+     25:'にじゅうごふん',  26:'にじゅうろっぷん', 27:'にじゅうななふん',
+     28:'にじゅうはっぷん', 29:'にじゅうきゅうふん', 30:'さんじゅっぷん',
+     31:'さんじゅういっぷん', 32:'さんじゅうにふん', 33:'さんじゅうさんぷん',
+     34:'さんじゅうよんぷん', 35:'さんじゅうごふん', 36:'さんじゅうろっぷん',
+     37:'さんじゅうななふん', 38:'さんじゅうはっぷん', 39:'さんじゅうきゅうふん',
+     40:'よんじゅっぷん', 41:'よんじゅういっぷん', 42:'よんじゅうにふん',
+     43:'よんじゅうさんぷん', 44:'よんじゅうよんぷん', 45:'よんじゅうごふん',
+     46:'よんじゅうろっぷん', 47:'よんじゅうななふん', 48:'よんじゅうはっぷん',
+     49:'よんじゅうきゅうふん', 50:'ごじゅっぷん', 51:'ごじゅういっぷん',
+     52:'ごじゅうにふん', 53:'ごじゅうさんぷん', 54:'ごじゅうよんぷん',
+     55:'ごじゅうごふん', 56:'ごじゅうろっぷん', 57:'ごじゅうななふん',
+     58:'ごじゅうはっぷん', 59:'ごじゅうきゅうふん'
+    };
+
+    function toKana(h, m) {
+      return hourKana[h] + '　' + (m === 0 ? 'ちょうど' : minKana[m]);
+    }
+    function pad(n) { return String(n).padStart(2,'0'); }
+
+    function randomTime() {
+      const total = Math.floor(Math.random() * (12 * 60 + 1));
+      return { h: Math.floor(total / 60), m: total % 60 };
+    }
+
+    // 左 < 右 を保証したランダムペア
+    function randomTimePair() {
+      let a, b;
+      do {
+        a = randomTime();
+        b = randomTime();
+      } while (a.h * 60 + a.m >= b.h * 60 + b.m);
+      return { a, b };
+    }
+
+    function randomTimeFive() {
+      const h = Math.floor(Math.random() * 13);           // 0〜12
+      const m = Math.floor(Math.random() * 12) * 5;       // 0,5,10,...,55
+      return { h, m };
+    }
+
+    // ── タブ切り替え ────────────────────────────────────────
+    let currentTab = 'single';
+    function switchTab(tab) {
+      currentTab = tab;
+      document.querySelectorAll('.tab-btn').forEach((btn, i) => {
+        btn.classList.toggle('active',
+          (i === 0 && tab === 'single') ||
+          (i === 1 && tab === 'range')  ||
+          (i === 2 && tab === 'five')
+        );
+      });
+      document.getElementById('panel-single').classList.toggle('active', tab === 'single');
+      document.getElementById('panel-range').classList.toggle('active', tab === 'range');
+      document.getElementById('panel-five').classList.toggle('active', tab === 'five');
+    }
+
+    // ══ モード①：1つの時間 ══════════════════════════════════
+    let sRunning = false, sTimer = null, sAnswerShown = false;
+    const sClock  = document.getElementById('s-clock');
+    const sHH     = document.getElementById('s-hh');
+    const sMM     = document.getElementById('s-mm');
+    const sSep    = document.getElementById('s-sep');
+    const sBtn    = document.getElementById('s-btn');
+    const sStatus = document.getElementById('s-status');
+    const sAnsBtn = document.getElementById('s-ans-btn');
+    const sAnswer = document.getElementById('s-answer');
+
+    function sStart() {
+      sRunning = true;
+      sAnswerShown = false;
+      sAnswer.classList.remove('visible');
+      sAnsBtn.classList.remove('visible');
+      sClock.className = 'clock';
+      sSep.className = 'sep';
+      sBtn.textContent = 'STOP'; sBtn.className = 'btn running';
+      sStatus.textContent = 'RUNNING...'; sStatus.className = 'status running';
+      sTimer = setInterval(() => {
+        const t = randomTime();
+        sHH.textContent = pad(t.h); sMM.textContent = pad(t.m);
+      }, 60);
+    }
+    function sStop() {
+      sRunning = false;
+      clearInterval(sTimer); sTimer = null;
+      const h = parseInt(sHH.textContent), m = parseInt(sMM.textContent);
+      sAnswer.textContent = toKana(h, m);
+      sAnswerShown = false;
+      sAnsBtn.textContent = '答えを見る'; sAnsBtn.classList.add('visible');
+      sClock.className = 'clock stopped';
+      sSep.className = 'sep stopped';
+      sBtn.textContent = 'START'; sBtn.className = 'btn';
+      sStatus.textContent = 'STOPPED'; sStatus.className = 'status stopped';
+    }
+    function sToggle() { sRunning ? sStop() : sStart(); }
+    function sToggleAnswer() {
+      sAnswerShown = !sAnswerShown;
+      sAnswer.classList.toggle('visible', sAnswerShown);
+      sAnsBtn.textContent = sAnswerShown ? '答えを隠す' : '答えを見る';
+    }
+
+    // ══ モード②：〜から〜まで ══════════════════════════════════
+    let rRunning = false, rTimer = null, rAnswerShown = false;
+    const rClockA = document.getElementById('r-clock-a');
+    const rClockB = document.getElementById('r-clock-b');
+    const rHHA    = document.getElementById('r-hha');
+    const rMMA    = document.getElementById('r-mma');
+    const rSepA   = document.getElementById('r-sepa');
+    const rHHB    = document.getElementById('r-hhb');
+    const rMMB    = document.getElementById('r-mmb');
+    const rSepB   = document.getElementById('r-sepb');
+    const rBtn    = document.getElementById('r-btn');
+    const rStatus = document.getElementById('r-status');
+    const rAnsBtn = document.getElementById('r-ans-btn');
+    const rAnswer = document.getElementById('r-answer');
+    const rLabel  = document.getElementById('r-label');
+    const rLabel2 = document.getElementById('r-label2');
+
+    function rStart() {
+      rRunning = true;
+      rAnswerShown = false;
+      rAnswer.classList.remove('visible');
+      rAnsBtn.classList.remove('visible');
+      rClockA.className = 'clock'; rClockB.className = 'clock';
+      rSepA.className = 'sep'; rSepB.className = 'sep';
+      rLabel.className = 'range-label active-label';
+      rLabel2.className = 'range-label active-label';
+      rBtn.textContent = 'STOP'; rBtn.className = 'btn running';
+      rStatus.textContent = 'RUNNING...'; rStatus.className = 'status running';
+      rTimer = setInterval(() => {
+        const { a, b } = randomTimePair();
+        rHHA.textContent = pad(a.h); rMMA.textContent = pad(a.m);
+        rHHB.textContent = pad(b.h); rMMB.textContent = pad(b.m);
+      }, 60);
+    }
+    function rStop() {
+      rRunning = false;
+      clearInterval(rTimer); rTimer = null;
+      const ha = parseInt(rHHA.textContent), ma = parseInt(rMMA.textContent);
+      const hb = parseInt(rHHB.textContent), mb = parseInt(rMMB.textContent);
+      rAnswer.textContent = toKana(ha, ma) + '　から　' + toKana(hb, mb) + '　まで';
+      rAnswerShown = false;
+      rAnsBtn.textContent = '答えを見る'; rAnsBtn.classList.add('visible');
+      rClockA.className = 'clock stopped'; rClockB.className = 'clock stopped';
+      rSepA.className = 'sep stopped'; rSepB.className = 'sep stopped';
+      rLabel.className = 'range-label active-label';
+      rLabel2.className = 'range-label active-label';
+      rBtn.textContent = 'START'; rBtn.className = 'btn';
+      rStatus.textContent = 'STOPPED'; rStatus.className = 'status stopped';
+    }
+    function rToggle() { rRunning ? rStop() : rStart(); }
+    function rToggleAnswer() {
+      rAnswerShown = !rAnswerShown;
+      rAnswer.classList.toggle('visible', rAnswerShown);
+      rAnsBtn.textContent = rAnswerShown ? '答えを隠す' : '答えを見る';
+    }
+
+    // ══ モード③：5分単位 ══════════════════════════════════════
+    let fRunning = false, fTimer = null, fAnswerShown = false;
+    const fClock  = document.getElementById('f-clock');
+    const fHH     = document.getElementById('f-hh');
+    const fMM     = document.getElementById('f-mm');
+    const fSep    = document.getElementById('f-sep');
+    const fBtn    = document.getElementById('f-btn');
+    const fStatus = document.getElementById('f-status');
+    const fAnsBtn = document.getElementById('f-ans-btn');
+    const fAnswer = document.getElementById('f-answer');
+
+    function fStart() {
+      fRunning = true;
+      fAnswerShown = false;
+      fAnswer.classList.remove('visible');
+      fAnsBtn.classList.remove('visible');
+      fClock.className = 'clock';
+      fSep.className = 'sep';
+      fBtn.textContent = 'STOP'; fBtn.className = 'btn running';
+      fStatus.textContent = 'RUNNING...'; fStatus.className = 'status running';
+      fTimer = setInterval(() => {
+        const t = randomTimeFive();
+        fHH.textContent = pad(t.h); fMM.textContent = pad(t.m);
+      }, 60);
+    }
+    function fStop() {
+      fRunning = false;
+      clearInterval(fTimer); fTimer = null;
+      const h = parseInt(fHH.textContent), m = parseInt(fMM.textContent);
+      fAnswer.textContent = toKana(h, m);
+      fAnswerShown = false;
+      fAnsBtn.textContent = '答えを見る'; fAnsBtn.classList.add('visible');
+      fClock.className = 'clock stopped';
+      fSep.className = 'sep stopped';
+      fBtn.textContent = 'START'; fBtn.className = 'btn';
+      fStatus.textContent = 'STOPPED'; fStatus.className = 'status stopped';
+    }
+    function fToggle() { fRunning ? fStop() : fStart(); }
+    function fToggleAnswer() {
+      fAnswerShown = !fAnswerShown;
+      fAnswer.classList.toggle('visible', fAnswerShown);
+      fAnsBtn.textContent = fAnswerShown ? '答えを隠す' : '答えを見る';
+    }
+
+    // ── Enterキー ───────────────────────────────────────────
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      if (currentTab === 'single') sToggle();
+      else if (currentTab === 'range') rToggle();
+      else fToggle();
+    });
+  </script>
+</body>
+</html>
